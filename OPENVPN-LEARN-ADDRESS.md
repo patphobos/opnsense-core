@@ -1,6 +1,8 @@
 # OpenVPN — Quatre pistes pour réduire le coût de `learn-address`
 
-Base commune [OPNsense Core `c53193c6a`](https://github.com/opnsense/core/commit/c53193c6a) · Tests synthétiques sous WSL
+**Français** · [English](OPENVPN-LEARN-ADDRESS.en.md)
+
+Base commune [OPNsense Core `c53193c6a`](https://github.com/opnsense/core/commit/c53193c6a) · Mesures historiques sous FreeBSD et tests synthétiques sous WSL
 
 **Piste à tester en priorité pour OPNsense — D.** Cette variante supprime les appels par route et ne modifie que deux fichiers. Son adoption dépend d’un point précis. Il faut vérifier que la liste des clients reflète bien chaque arrivée et chaque départ au moment où les tables du pare-feu sont recalculées.
 
@@ -161,4 +163,4 @@ Comparer six configurations dans les mêmes conditions, avec plusieurs répétit
 
 ---
 
-Document de travail indépendant du projet OPNsense. Les prototypes, les tests synthétiques et la rédaction de ce comparatif ont bénéficié de l’assistance de Codex (OpenAI GPT-6). La validation sur FreeBSD reste à faire.
+Document de travail indépendant du projet OPNsense. Les prototypes, les tests synthétiques et la rédaction de ce comparatif ont bénéficié de l’assistance de Codex (OpenAI GPT-6). Les prototypes restent à valider sous FreeBSD.
