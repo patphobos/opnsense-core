@@ -381,6 +381,19 @@
         </grid_view>
     </field>
     <field>
+        <id>instance.disable_group_updates</id>
+        <label>Disable group alias updates</label>
+        <type>checkbox</type>
+        <advanced>true</advanced>
+        <style>role role_server</style>
+        <help>Skip learn-address events on this server. Only enable this if you do not use OpenVPN group aliases. Periodic updates still include all servers.</help>
+        <grid_view>
+            <visible>false</visible>
+            <type>boolean</type>
+            <formatter>boolean</formatter>
+        </grid_view>
+    </field>
+    <field>
         <id>instance.local_group</id>
         <label>Enforce local group</label>
         <type>dropdown</type>

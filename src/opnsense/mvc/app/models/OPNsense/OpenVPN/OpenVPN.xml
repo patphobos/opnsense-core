@@ -313,6 +313,10 @@
                 <authmode type="AuthenticationServerField">
                     <Multiple>Y</Multiple>
                 </authmode>
+                <disable_group_updates type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </disable_group_updates>
                 <local_group type="AuthGroupField"/>
                 <various_flags type="OptionField">
                     <Multiple>Y</Multiple>
