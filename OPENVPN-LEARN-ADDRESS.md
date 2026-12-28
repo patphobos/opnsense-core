@@ -26,6 +26,35 @@ Dans la version officielle étudiée, chaque appel à `learn-address` lance `ovp
 
 Le calcul des alias `authgroup` croise les membres des groupes avec la liste des clients connectés. Il utilise le nom commun et les adresses virtuelles IPv4 et IPv6. Les routes apprises derrière un routeur VPN ne participent pas directement à ce calcul.
 
+## Tickets et travaux amont sur `learn-address`
+
+État vérifié le 28 décembre 2026 dans [les tickets et PR d’OPNsense Core](https://github.com/opnsense/core/issues?q=repo%3Aopnsense%2Fcore+%22learn-address%22+in%3Atitle%2Cbody%2Ccomments). La recherche couvre les titres, descriptions et commentaires, y compris les discussions sur `ovpn_event.py`, `authgroup` et `update_tables.py`. Les mentions incidentes dans des extraits de configuration ont été écartées.
+
+### Travaux ouverts
+
+**Aucune PR ouverte identifiée ne traite directement le coût du démarrage de Python à chaque apprentissage.** Deux discussions ouvertes méritent un suivi.
+
+| Référence | Ce qui est en discussion | Conséquence pour les variantes |
+|---|---|---|
+| [Ticket #8922](https://github.com/opnsense/core/issues/8922) · ouvert | Le sujet initial est le blocage lié à `tls-verify`. Un [commentaire du 19 février 2026](https://github.com/opnsense/core/issues/8922#issuecomment-3926105890) rapporte une rafale possible de `learn-address` après une seule reconnexion et propose de rendre le recalcul des groupes facultatif. [La cause reste discutée](https://github.com/opnsense/core/issues/8922#issuecomment-3926175110). | Précédent direct pour A. Tester la reconnexion d’un seul client parmi plusieurs sessions établies et compter séparément les appels TLS et les apprentissages. |
+| [PR #10229](https://github.com/opnsense/core/pull/10229) · ouverte | L’enregistrement DNS des clients [modifie les hooks](https://github.com/opnsense/core/pull/10229/files) `learn-address`, `client-connect` et `client-disconnect`. Le [ticket associé #10228](https://github.com/opnsense/core/issues/10228#issuecomment-4346025646) est clos sans suite. Un mainteneur y souligne la fragilité de `learn-address` et renvoie à la PR #9843. | Si la PR DNS est intégrée, vérifier que les quatre variantes préservent les notifications DNS, y compris quand les mises à jour d’alias sont désactivées. |
+
+### Signalements clos et correctifs intégrés
+
+| Références | État et apport | Conséquence pour les essais |
+|---|---|---|
+| [Ticket #6312](https://github.com/opnsense/core/issues/6312) et [PR #6367](https://github.com/opnsense/core/pull/6367) | Demande réalisée en mars 2023. Introduction des alias de groupes OpenVPN et de leur actualisation par événement. | Vérifier les adresses virtuelles par groupe sur plusieurs serveurs. |
+| [Ticket #6976](https://github.com/opnsense/core/issues/6976) | Clos sans suite. Des pics CPU et pertes de paquets sont signalés en 2023. [Une option de désactivation](https://github.com/opnsense/core/issues/6976#issuecomment-1794936737) est déjà envisagée. | Ce signalement précède le regroupement des appels. Comparer les deux versions Python pour isoler son effet. |
+| [Optimisation des alias ciblés](https://github.com/opnsense/core/commit/df17f3ce819c498bec819e1d8d9ed63e2cb84f60) et [PR #9843](https://github.com/opnsense/core/pull/9843) | Le premier changement réduit le travail d’un recalcul ciblé. La PR fusionnée le 24 février 2026 regroupe les demandes [dans le processus enfant](https://github.com/opnsense/core/pull/9843#issuecomment-3953889218). | Distinguer les démarrages de Python, les forks et les recalculs effectivement exécutés. B et C regroupent les événements avant le lancement du recalcul. |
+| [Ticket #10950](https://github.com/opnsense/core/issues/10950) et [PR #11454](https://github.com/opnsense/core/pull/11454) | Correctif fusionné le 15 décembre 2026 et présent dans la base comparée. Une actualisation ciblée doit vider la table PF lorsque le dernier membre disparaît. | Vérifier la table réelle après le dernier départ, puis réattribuer l’adresse à un utilisateur hors groupe. |
+
+### Autres usages à préserver
+
+- [#4885, clos](https://github.com/opnsense/core/issues/4885#issuecomment-813587903) évoque dès 2021 le suivi des utilisateurs par `learn-address` pour alimenter des alias, dans une discussion consacrée au DNS.
+- [#6293, réalisé](https://github.com/opnsense/core/issues/6293) concerne l’authentification différée. Pour D, vérifier que les profils et les codes de retour restent inchangés.
+- [#7302, clos](https://github.com/opnsense/core/issues/7302#issuecomment-1981766224) relève la disparition de plusieurs directives lors d’un essai en mode TAP. Comparer la configuration générée en TUN et en TAP.
+- [#10376, clos sans suite](https://github.com/opnsense/core/issues/10376#issuecomment-5757403040) décrit un usage personnalisé du hook pour le routage entre instances historiques. Les quatre variantes ciblent la génération MVC.
+
 ## A — Désactivation configurable par serveur
 
 [Branche `openvpn-learn-address-opt-out`](https://github.com/patphobos/opnsense-core/tree/openvpn-learn-address-opt-out) · [Diff `bf91e74ae`](https://github.com/patphobos/opnsense-core/commit/bf91e74ae)
