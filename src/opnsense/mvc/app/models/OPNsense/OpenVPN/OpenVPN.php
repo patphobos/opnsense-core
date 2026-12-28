@@ -649,7 +649,7 @@ class OpenVPN extends BaseModel
                     // hook event handlers
                     if (!$node->authmode->isEmpty()) {
                         $options['auth-user-pass-verify'] = "\"{$event_script} --defer '{$node_uuid}'\" via-env";
-                        $options['learn-address'] =  "\"{$event_script} '{$node->vpnid}'\"";
+                        $options['learn-address'] = '/usr/local/opnsense/scripts/openvpn/learn_address.sh';
                     } else {
                         // client specific profiles are being deployed using the connect event when no auth is used
                         $options['client-connect'] = "\"{$event_script} '{$node_uuid}'\"";
