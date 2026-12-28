@@ -4,6 +4,50 @@
 
 Base commune [OPNsense Core `c53193c6a`](https://github.com/opnsense/core/commit/c53193c6a) · Mesures historiques sous FreeBSD et tests synthétiques sous WSL
 
+## Mesures historiques sur OPNsense 25.1.5_5
+
+**Sur la VM OpenVPN, 19 pings sur 640 ont atteint 100 ms avec le hook actif, contre 0 sur 640 après son retrait.** Le recalcul des tables de groupes était déjà neutralisé dans les deux séries. Les médianes ont varié de 0,02 ms au maximum.
+
+Ces observations concernent OpenVPN 2.6.14 et Python 3.11 sur FreeBSD, avant l’intégration du regroupement de la [PR #9843](https://github.com/opnsense/core/pull/9843). Elles motivent les prototypes sans mesurer leurs performances sur la version actuelle.
+
+### Comparaison sur la même instance
+
+Aucun alias `authgroup` n’était configuré. Dans la première condition, OpenVPN lançait toujours `ovpn_event.py`, mais une modification temporaire du script empêchait déjà le recalcul des tables pour cette instance. Dans la seconde, la configuration omettait entièrement `learn-address`. Le script Python d’origine avait été restauré.
+
+Chaque série comprenait 320 pings par cible, espacés de 250 ms, en parallèle sur les deux cibles. Les temps aller-retour sont exprimés en millisecondes.
+
+| Mesure | Hook actif, recalcul neutralisé | Hook retiré |
+|---|---:|---:|
+| Médiane, cible 1 | 12,88 ms | 12,87 ms |
+| Maximum, cible 1 | 371,81 ms | 62,12 ms |
+| Médiane, cible 2 | 11,11 ms | 11,09 ms |
+| Maximum, cible 2 | 371,37 ms | 65,15 ms |
+| Pings ≥ 40 ms | 39 / 640 | 5 / 640 |
+| Pings ≥ 100 ms | 19 / 640 | 0 / 640 |
+| Créations de processus observées pour l’instance | 67 | 0 |
+
+Les événements `NOTE_FORK` de FreeBSD ont été horodatés avec `kqueue` sur le processus OpenVPN. Avant le retrait du hook, chacun des 39 pings d’au moins 40 ms coïncidait avec au moins une création de processus. La fenêtre de recherche s’étendait de 80 ms avant l’émission estimée du ping jusqu’à la lecture de sa réponse. Plusieurs pings pouvaient correspondre à la même rafale.
+
+Avant le retrait du hook, seuls 7 des 601 pings sous 40 ms coïncidaient avec une création de processus, contre 39 sur 39 à partir de 40 ms. Plus le trajet aller-retour dure longtemps, plus la fenêtre de recherche est large, ce qui augmente la probabilité de coïncidence.
+
+Les trois plus fortes pointes sur chaque cible se sont produites aux mêmes instants. Le tableau indique le moment de lecture des réponses depuis le début de la capture et les temps aller-retour arrondis.
+
+| Temps écoulé | Cible 1 | Cible 2 |
+|---:|---:|---:|
+| ≈ 6,93 s | 372 ms | 371 ms |
+| ≈ 23,54 s | 199 ms | 185 ms |
+| ≈ 77,94 s | 235 ms | 235 ms |
+
+### Que mesurent les 73,5 ms ?
+
+Lors d’une rafale, cinq créations de processus ont été observées à 6,551 s, 6,626 s, 6,699 s, 6,772 s et 6,845 s après le début de la capture. Les quatre intervalles de 75, 73, 73 et 73 ms donnent **73,5 ms en moyenne entre deux créations successives**. Les réponses des deux cibles ont été lues à 6,930 s, avec des temps aller-retour de 372 et 371 ms après arrondi.
+
+Une capture distincte, avec identification des commandes, a relevé 59 appels à `ovpn_event.py` dont 18 `add`, 16 `update` et 25 `delete`. Sur une série de huit lancements, les intervalles allaient de 71 à 77 ms. Le pic de latence observé sur la première cible atteignait 492 ms.
+
+**Limites.** La mesure ne sépare pas le démarrage de l’interpréteur, les imports, l’exécution du script et le temps passé dans OpenVPN entre deux appels. Les essais étaient courts, sans charge importante ni rejeu strictement identique du trafic. Un réglage de `keepalive` a également changé sur une autre instance pendant l’intervention. Les résultats montrent une corrélation temporelle et ne permettent pas d’attribuer tout le gain à Python. Les mesures WSL ci-dessous chronomètrent une autre opération et ne sont pas directement comparables.
+
+## Quelle variante tester en premier ?
+
 **Piste à tester en priorité pour OPNsense — D.** Cette variante supprime les appels par route et ne modifie que deux fichiers. Son adoption dépend d’un point précis. Il faut vérifier que la liste des clients reflète bien chaque arrivée et chaque départ au moment où les tables du pare-feu sont recalculées.
 
 **Pour une installation sans alias de groupe, A est le choix le plus prudent.** L’administrateur peut désactiver le hook par serveur. Si les essais montrent que le suivi des sessions ne suffit pas, B et C permettent de conserver le déclenchement par route.
@@ -101,37 +145,7 @@ Les instances concernées déclenchent le recalcul depuis `client-connect` et `c
 - **Limites.** Le résultat dépend de la visibilité des sessions dans `status 3`. Une rafale continue de connexions peut repousser le recalcul. Un échec du nouveau `client-connect` peut aussi perturber l’admission d’un client.
 - **Maintenance.** Deux fichiers existants. L’essentiel du travail concerne les tests de régression lors des évolutions d’OpenVPN, en particulier les profils, l’authentification différée, les déconnexions brutales et la réattribution rapide d’une adresse.
 
-## Mesures historiques sur OPNsense 25.1.5_5
-
-**Sur deux cibles, les pointes de latence ont diminué après le retrait de `learn-address`, tandis que les médianes sont restées stables.** Ces observations concernent OpenVPN 2.6.14 et Python 3.11 sur FreeBSD, avant l’intégration du regroupement de la [PR #9843](https://github.com/opnsense/core/pull/9843). Elles motivent les prototypes sans mesurer leurs performances sur la version actuelle.
-
-### Comparaison sur la même instance
-
-Aucun alias `authgroup` n’était configuré. Dans la première condition, OpenVPN lançait toujours `ovpn_event.py`, mais une modification temporaire du script empêchait déjà le recalcul des tables pour cette instance. Dans la seconde, la configuration omettait entièrement `learn-address`. Le script Python d’origine avait été restauré.
-
-Chaque série comprenait 320 pings par cible, espacés de 250 ms, en parallèle sur les deux cibles. Les temps aller-retour sont exprimés en millisecondes.
-
-| Mesure | Hook actif, recalcul neutralisé | Hook retiré |
-|---|---:|---:|
-| Médiane, cible 1 | 12,88 ms | 12,87 ms |
-| Maximum, cible 1 | 371,81 ms | 62,12 ms |
-| Médiane, cible 2 | 11,11 ms | 11,09 ms |
-| Maximum, cible 2 | 371,37 ms | 65,15 ms |
-| Pings ≥ 40 ms | 39 / 640 | 5 / 640 |
-| Pings ≥ 100 ms | 19 / 640 | 0 / 640 |
-| Créations de processus observées pour l’instance | 67 | 0 |
-
-Les événements `NOTE_FORK` de FreeBSD ont été horodatés avec `kqueue` sur le processus OpenVPN. Avant le retrait du hook, chacun des 39 pings d’au moins 40 ms coïncidait avec au moins une création de processus. La fenêtre de recherche s’étendait de 80 ms avant l’émission estimée du ping jusqu’à la lecture de sa réponse. Plusieurs pings pouvaient correspondre à la même rafale.
-
-### Que mesurent les 73,5 ms ?
-
-Lors d’une rafale, cinq créations de processus ont été observées à 6,551 s, 6,626 s, 6,699 s, 6,772 s et 6,845 s après le début de la capture. Les quatre intervalles de 75, 73, 73 et 73 ms donnent **73,5 ms en moyenne entre deux créations successives**. Les réponses des deux cibles ont été lues à 6,930 s, avec des temps aller-retour de 372 et 371 ms après arrondi.
-
-Une capture distincte, avec identification des commandes, a relevé 59 appels à `ovpn_event.py` dont 18 `add`, 16 `update` et 25 `delete`. Sur une série de huit lancements, les intervalles allaient de 71 à 77 ms. Le pic de latence observé sur la première cible atteignait 492 ms.
-
-**Limites.** La mesure ne sépare pas le démarrage de l’interpréteur, les imports, l’exécution du script et le temps passé dans OpenVPN entre deux appels. Les essais étaient courts, sans charge importante ni rejeu strictement identique du trafic. Un réglage de `keepalive` a également changé sur une autre instance pendant l’intervention. Les résultats montrent une corrélation temporelle et ne permettent pas d’attribuer tout le gain à Python. Les mesures WSL ci-dessous chronomètrent une autre opération et ne sont pas directement comparables.
-
-## Mesures préliminaires sous WSL
+## Complément — Mesures synthétiques sous WSL
 
 Une série de 60 appels successifs par implémentation mesurée, en alternant `add`, `update` et `delete`. Le chronomètre mesure la durée du processus synchrone. Le recalcul PF est simulé. Le programme C a été compilé pour Linux avec une socket de test isolée.
 

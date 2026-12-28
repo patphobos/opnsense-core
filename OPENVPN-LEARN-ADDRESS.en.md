@@ -4,6 +4,50 @@
 
 Common baseline [OPNsense Core `c53193c6a`](https://github.com/opnsense/core/commit/c53193c6a) · Historical FreeBSD measurements and synthetic WSL tests
 
+## Historical measurements on OPNsense 25.1.5_5
+
+**On the OpenVPN VM, 19 of 640 pings took at least 100 ms with the hook active, compared with 0 of 640 after its removal.** Both runs skipped group table refreshes. Median round-trip times changed by at most 0.02 ms.
+
+These observations come from OpenVPN 2.6.14 and Python 3.11 on FreeBSD, before the batching change in [PR #9843](https://github.com/opnsense/core/pull/9843). They explain the motivation for the prototypes. Their performance on current OPNsense still needs testing.
+
+### Comparison on the same instance
+
+No `authgroup` aliases were configured. In the first condition, OpenVPN still launched `ovpn_event.py`, but a temporary script change already skipped table refreshes for this instance. In the second, the configuration omitted `learn-address` entirely and the original Python script had been restored.
+
+Each run sent 320 pings per target at 250 ms intervals, testing both targets in parallel. Round-trip times are in milliseconds.
+
+| Metric | Hook active, refresh skipped | Hook removed |
+|---|---:|---:|
+| Median, target 1 | 12.88 ms | 12.87 ms |
+| Maximum, target 1 | 371.81 ms | 62.12 ms |
+| Median, target 2 | 11.11 ms | 11.09 ms |
+| Maximum, target 2 | 371.37 ms | 65.15 ms |
+| Pings ≥ 40 ms | 39 / 640 | 5 / 640 |
+| Pings ≥ 100 ms | 19 / 640 | 0 / 640 |
+| Process creation events observed for the instance | 67 | 0 |
+
+FreeBSD `kqueue` recorded timestamps for `NOTE_FORK` events on the OpenVPN process. Before removing the hook, each of the 39 pings taking at least 40 ms coincided with at least one process creation event. The matching window began 80 ms before the estimated ping transmission time and ended when the reply was read. Multiple pings could overlap the same burst.
+
+Before hook removal, only 7 of the 601 pings below 40 ms overlapped a process creation event, compared with 39 of 39 at or above 40 ms. Longer round trips also have longer matching windows, which increases the chance of overlap.
+
+The three largest spikes on each target occurred at the same times. The table shows when replies were read relative to the start of the capture and the rounded round-trip times.
+
+| Elapsed time | Target 1 | Target 2 |
+|---:|---:|---:|
+| ≈ 6.93 s | 372 ms | 371 ms |
+| ≈ 23.54 s | 199 ms | 185 ms |
+| ≈ 77.94 s | 235 ms | 235 ms |
+
+### What does 73.5 ms measure?
+
+During one burst, five process creation events occurred 6.551 s, 6.626 s, 6.699 s, 6.772 s and 6.845 s into the capture. The four intervals of 75, 73, 73 and 73 ms give **a mean of 73.5 ms between consecutive process creation events**. Both replies were read at 6.930 s, with rounded round-trip times of 372 and 371 ms.
+
+A separate capture that identified commands recorded 59 calls to `ovpn_event.py`, including 18 `add`, 16 `update` and 25 `delete` operations. In one sequence of eight launches, intervals ranged from 71 to 77 ms. Peak latency on the first target reached 492 ms.
+
+**Limitations.** The measurement cannot separate interpreter startup, imports, script execution and time spent in OpenVPN between calls. The runs were short, under light load, without identical traffic replay. A `keepalive` setting also changed on another instance during the intervention. The timing correlation alone cannot attribute the entire improvement to Python. The WSL measurements below time a different operation and cannot be compared directly.
+
+## Which variant to test first?
+
 **Test D first for a potential OPNsense contribution.** It eliminates per-route callbacks and changes only two files. Before adopting it, verify that the client list reflects each connection and disconnection by the time the firewall tables are refreshed.
 
 **A is the most conservative choice for installations without OpenVPN group aliases.** Administrators can disable the hook per server. If session events alone prove insufficient, B and C retain per-route notifications.
@@ -101,37 +145,7 @@ Affected instances trigger refreshes from `client-connect` and `client-disconnec
 - **Limitations.** Correctness depends on when sessions appear in and disappear from `status 3`. A continuous stream of connections can postpone refreshes. Failure of the new `client-connect` hook could affect client admission.
 - **Maintenance.** Two existing files. Most of the work lies in regression testing after OpenVPN changes, particularly client profiles, deferred authentication, abrupt disconnects and rapid address reuse.
 
-## Historical measurements on OPNsense 25.1.5_5
-
-**Latency spikes fell on both targets after removing `learn-address`, while median latency remained stable.** These observations come from OpenVPN 2.6.14 and Python 3.11 on FreeBSD, before the batching change in [PR #9843](https://github.com/opnsense/core/pull/9843). They explain the motivation for the prototypes. Their performance on current OPNsense still needs testing.
-
-### Comparison on the same instance
-
-No `authgroup` aliases were configured. In the first condition, OpenVPN still launched `ovpn_event.py`, but a temporary script change already skipped table refreshes for this instance. In the second, the configuration omitted `learn-address` entirely and the original Python script had been restored.
-
-Each run sent 320 pings per target at 250 ms intervals, testing both targets in parallel. Round-trip times are in milliseconds.
-
-| Metric | Hook active, refresh skipped | Hook removed |
-|---|---:|---:|
-| Median, target 1 | 12.88 ms | 12.87 ms |
-| Maximum, target 1 | 371.81 ms | 62.12 ms |
-| Median, target 2 | 11.11 ms | 11.09 ms |
-| Maximum, target 2 | 371.37 ms | 65.15 ms |
-| Pings ≥ 40 ms | 39 / 640 | 5 / 640 |
-| Pings ≥ 100 ms | 19 / 640 | 0 / 640 |
-| Process creation events observed for the instance | 67 | 0 |
-
-FreeBSD `kqueue` recorded timestamps for `NOTE_FORK` events on the OpenVPN process. Before removing the hook, each of the 39 pings taking at least 40 ms coincided with at least one process creation event. The matching window began 80 ms before the estimated ping transmission time and ended when the reply was read. Multiple pings could overlap the same burst.
-
-### What does 73.5 ms measure?
-
-During one burst, five process creation events occurred 6.551 s, 6.626 s, 6.699 s, 6.772 s and 6.845 s into the capture. The four intervals of 75, 73, 73 and 73 ms give **a mean of 73.5 ms between consecutive process creation events**. Both replies were read at 6.930 s, with rounded round-trip times of 372 and 371 ms.
-
-A separate capture that identified commands recorded 59 calls to `ovpn_event.py`, including 18 `add`, 16 `update` and 25 `delete` operations. In one sequence of eight launches, intervals ranged from 71 to 77 ms. Peak latency on the first target reached 492 ms.
-
-**Limitations.** The measurement cannot separate interpreter startup, imports, script execution and time spent in OpenVPN between calls. The runs were short, under light load, without identical traffic replay. A `keepalive` setting also changed on another instance during the intervention. The timing correlation alone cannot attribute the entire improvement to Python. The WSL measurements below time a different operation and cannot be compared directly.
-
-## Preliminary WSL measurements
+## Supplementary synthetic measurements under WSL
 
 One series of 60 consecutive calls per measured implementation, alternating `add`, `update` and `delete`. Timing covers the wall-clock duration of the synchronous process. The PF refresh was simulated. The C program was compiled for Linux with an isolated test socket.
 
