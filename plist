@@ -158,6 +158,7 @@
 /usr/local/etc/suricata/conf.d/README
 /usr/local/etc/unbound.opnsense.d/README
 /usr/local/libexec/opnsense-auth
+/usr/local/libexec/ovpn_notify
 /usr/local/opnsense/contrib/IXR/IXR_Library.php
 /usr/local/opnsense/contrib/base32/Base32.php
 /usr/local/opnsense/contrib/iana/dhcpv4-options.csv
@@ -1445,6 +1446,7 @@
 /usr/local/opnsense/scripts/openvpn/genkey.py
 /usr/local/opnsense/scripts/openvpn/kill_session.py
 /usr/local/opnsense/scripts/openvpn/ovpn_event.py
+/usr/local/opnsense/scripts/openvpn/ovpn_group_watcher.py
 /usr/local/opnsense/scripts/openvpn/ovpn_service_control.php
 /usr/local/opnsense/scripts/openvpn/ovpn_status.py
 /usr/local/opnsense/scripts/openvpn/tls_verify.php

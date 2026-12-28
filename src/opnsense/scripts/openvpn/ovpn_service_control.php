@@ -158,10 +158,14 @@ if (isset($opts['h']) || empty($args) || !in_array($args[0], ['start', 'stop', '
 
     $vhids = get_vhid_status();
     $instance_ids = [];
+    $watch_groups = false;
 
     foreach ($mdl->Instances->Instance->iterateItems() as $key => $node) {
         if (empty((string)$node->enabled)) {
             continue;
+        }
+        if ($node->role == 'server' && !$node->authmode->isEmpty()) {
+            $watch_groups = true;
         }
         if ($instance_id != null && $key != $instance_id) {
             continue;
@@ -208,6 +212,17 @@ if (isset($opts['h']) || empty($args) || !in_array($args[0], ['start', 'stop', '
             flock($statHandle, LOCK_UN);
         }
         fclose($statHandle);
+    }
+
+    $pidfile = '/var/run/ovpn_group_watcher.pid';
+    if ($watch_groups && !isvalidpid($pidfile)) {
+        mwexecfb(
+            '/usr/local/opnsense/scripts/openvpn/ovpn_group_watcher.py',
+            [],
+            ['pidfile' => $pidfile, 'restart' => 2]
+        );
+    } elseif (!$watch_groups && isvalidpid($pidfile)) {
+        killbypid($pidfile);
     }
 
     /**
