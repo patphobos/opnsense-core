@@ -63,14 +63,17 @@ def main(params):
         if len(params.args) > 0:
             os.environ["certificate_depth"] = params.args[0]
         sys.exit(subprocess.run("%s/tls_verify.php" % cmd_path).returncode)
-    elif params.script_type == 'client-connect':
+    elif params.script_type == 'client-connect' and not params.update_groups:
         # Temporary file used for the profile specified by client-connect
         if len(params.args) > 0:
             os.environ["config_file"] = params.args[0]
         sys.exit(subprocess.run("%s/client_connect.php" % cmd_path).returncode)
     elif params.script_type == 'client-disconnect':
-        sys.exit(subprocess.run("%s/client_disconnect.sh" % cmd_path).returncode)
-    elif params.script_type == 'learn-address':
+        status = subprocess.run("%s/client_disconnect.sh" % cmd_path).returncode
+        if status or not params.update_groups:
+            sys.exit(status)
+
+    if params.update_groups or params.script_type == 'learn-address':
         if os.fork() == 0:
             # Highly simplified debouncer.
             # Gathers events for 2 seconds, if more are triggered in the same slot, execute the last one.
@@ -81,10 +84,10 @@ def main(params):
             time.sleep(2)
             if debounce_ref.stat().st_mtime == dbounce_start:
                 sys.exit(subprocess.run(
-                    ['/usr/local/opnsense/scripts/filter/update_tables.py', '--types', 'authgroup']
+                    ['/usr/local/opnsense/scripts/filter/update_tables.py', '--types', 'authgroup', '--wait']
                 ).returncode)
             else:
-                syslog.syslog(syslog.LOG_NOTICE, "learn-address ignored, newer event triggered making this obsolete")
+                syslog.syslog(syslog.LOG_NOTICE, "group update skipped due to a newer event")
 
 
 if __name__ == '__main__':
@@ -111,6 +114,7 @@ if __name__ == '__main__':
         default='via-env',
         choices=['via-env', 'via-file']
     )
+    parser.add_argument('--update-groups', action='store_true', help='refresh group aliases on session changes')
     parser.add_argument('--defer', help='defer action (when supported)', default=False, action="store_true")
     parser.add_argument('server', help='openvpn server id to use, authentication settings are configured per server')
     parser.add_argument('args',  nargs='*',  help='script arguments specified by openvpn')
